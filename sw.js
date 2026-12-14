@@ -1,6 +1,6 @@
 // Garde l'app utilisable hors ligne : la page et les icônes sont mises en cache.
 // Les données (résumé du Gist) sont gardées par la page elle-même.
-const CACHE = 'objectifs-v1';
+const CACHE = 'objectifs-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

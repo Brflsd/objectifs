@@ -14,7 +14,7 @@
   color-scheme: light;
   --page: #f6f5f1; --card: #ffffff; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
   --track: #e8e7e1; --grid: #e1e0d9; --border: rgba(11,11,11,0.08);
-  --run: #2a78d6; --swim: #1baf7a; --obj: #d6d5ce;
+  --run: #2a78d6; --swim: #1baf7a; --squash: #eb6834; --row: #6250d6; --obj: #d6d5ce;
   --good: #006300; --good-bg: #e3f1e0; --bad: #b42d2d; --bad-bg: #fbe7e5; --neu-bg: #efeee9;
 }
 @media (prefers-color-scheme: dark) {
@@ -22,7 +22,7 @@
     color-scheme: dark;
     --page: #111110; --card: #1c1c1b; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
     --track: #2c2c2a; --grid: #2c2c2a; --border: rgba(255,255,255,0.07);
-    --run: #3987e5; --swim: #199e70; --obj: #383835;
+    --run: #3987e5; --swim: #199e70; --squash: #d95926; --row: #9085e9; --obj: #383835;
     --good: #3ccf3c; --good-bg: #16301a; --bad: #f08a8a; --bad-bg: #3a1c1c; --neu-bg: #262624;
   }
 }
@@ -68,6 +68,19 @@ h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
 .plan svg { display: block; width: 100%; height: auto; }
 .plan text { font: 10px system-ui, sans-serif; fill: var(--muted); }
 .plan text.cur { fill: var(--ink); font-weight: 700; }
+details.more { margin-top: 12px; border-top: 1px solid var(--grid); }
+details.more summary { list-style: none; cursor: pointer; color: var(--ink2); font-size: 13.5px; font-weight: 600; padding: 12px 0 2px; display: flex; justify-content: space-between; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary::after { content: '▾'; color: var(--muted); }
+details.more[open] summary::after { content: '▴'; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 12px; }
+.day { text-align: center; font-size: 12px; color: var(--muted); }
+.day .box { height: 38px; border-radius: 10px; background: var(--page); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; margin-bottom: 4px; }
+.day.today .box { box-shadow: inset 0 0 0 1.5px var(--ink2); }
+.day.today { color: var(--ink); font-weight: 700; }
+.dot { width: 18px; height: 8px; border-radius: 4px; display: block; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--ink2); }
+.keys span { display: inline-flex; align-items: center; gap: 6px; }
 .note { text-align: center; margin-top: 18px; }
 .note a, .note button { color: var(--muted); background: none; border: 0; font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer; }
 .banner { background: var(--neu-bg); color: var(--ink2); border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px; }
@@ -143,7 +156,23 @@ function planChart(plan, color) {
   });
   return s + '</svg>';
 }
-function sportCard(d, color, unitLabel) {
+const SPORTS = [['course', 'var(--run)'], ['natation', 'var(--swim)'], ['squash', 'var(--squash)'], ['rameur', 'var(--row)']];
+function weekCard(data) {
+  const w = data.semaine; if (!w) return '';
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const last = (w.jours || []).slice(-1)[0];
+  const old = last && last.date < today; // données d'une semaine passée : on le dit plutôt que d'afficher un faux total
+  const color = k => (SPORTS.find(s => s[0] === k) || [])[1];
+  const list = v => Array.isArray(v) ? v : v ? [v] : [];
+  return `<section class="card">
+    <div class="sport">${old ? 'Dernière semaine synchronisée' : 'Cette semaine'}</div>
+    <div class="vol" style="margin-bottom:0">${esc(w.fait)} <span class="muted" style="font-size:14px;font-weight:500">/ ${esc(w.obj)} séances</span></div>
+    <div class="week">${(w.jours || []).map(j => `<div class="day ${j.date === today ? 'today' : ''}" aria-label="${esc(j.date)} : ${esc(list(j.sports).join(', ') || 'aucune séance')}"><div class="box">${list(j.sports).map(k => `<i class="dot" style="background:${color(k)}"></i>`).join('')}</div>${esc(j.j)}</div>`).join('')}</div>
+    <div class="keys">${SPORTS.filter(([k]) => data[k]).map(([k, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(data[k].titre)}</span>`).join('')}</div>
+  </section>`;
+}
+const ouverts = new Set(); // plans dépliés, conservés lors d'une actualisation
+function sportCard(d, color) {
   if (!d) return '';
   const [cls, ic] = ETAT[d.etat] || ['', '•'];
   const [fait, obj] = String(d.volume).split(' / ');
@@ -162,7 +191,7 @@ function sportCard(d, color, unitLabel) {
       ${d.par_semaine ? `<div class="fact" style="grid-column:1/-1"><b>${esc(d.par_semaine.replace('≈ ', ''))}</b><span>à faire par semaine pour tenir l’objectif</span></div>` : ''}
     </div>
     ${reps ? `<div class="sec">Repères · ${esc(d.horizon || d.repere_quand || '')}</div>${reps}` : ''}
-    ${d.plan ? `<div class="sec">Plan sur 12 mois</div><div class="plan">${planChart(d.plan, color)}</div>` : ''}
+    ${d.plan ? `<details class="more" data-k="${esc(d.titre)}" ${ouverts.has(d.titre) ? 'open' : ''}><summary>Plan sur 12 mois</summary><div class="plan" style="margin-top:8px">${planChart(d.plan, color)}</div></details>` : ''}
   </section>`;
 }
 function render(data, opts = {}) {
@@ -171,11 +200,12 @@ function render(data, opts = {}) {
     ${opts.offline ? `<div class="banner">Hors ligne : dernières données reçues (${esc(data.maj)}).</div>` : ''}
     <div class="period">
       <div class="sub"><b style="color:var(--ink)">${esc(data.periode)}</b>${data.rythme_pct > 0 ? ` · encore ${esc(data.jours_restants)} jour${data.jours_restants > 1 ? 's' : ''}` : ''}</div>
-      ${data.rythme_pct > 0 ? `<div class="mbar" aria-label="Mois écoulé"><span style="width:${data.rythme_pct}%"></span></div><div class="muted" style="margin-top:4px">Mois écoulé : ${data.rythme_pct} %</div>` : ''}
+      ${data.rythme_pct > 0 ? `<div class="mbar" aria-label="Mois écoulé"><span style="width:${data.rythme_pct}%"></span></div><div class="muted" style="margin-top:4px">Temps écoulé : ${data.rythme_pct} %</div>` : ''}
     </div>
-    ${sportCard(data.course, 'var(--run)')}
-    ${sportCard(data.natation, 'var(--swim)')}
+    ${weekCard(data)}
+    ${SPORTS.map(([k, c]) => sportCard(data[k], c)).join('')}
     <div class="note muted">Mis à jour le ${esc(data.maj)} · <button id="reset">changer de Gist</button></div>`;
+  app.querySelectorAll('details.more').forEach(e => e.addEventListener('toggle', () => { e.open ? ouverts.add(e.dataset.k) : ouverts.delete(e.dataset.k); }));
   $('#reset').onclick = () => { if (confirm('Oublier le Gist enregistré sur ce téléphone ?')) { store.del('gist'); store.del('data'); location.reload(); } };
 }
 function renderSetup(msg) {
